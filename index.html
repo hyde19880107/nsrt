@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>NSRT 리마인더 테스트</title>
+<style>
+  :root { --bg:#14161a; --panel:#1d2026; --line:#2c3038; --fg:#e6e8eb; --dim:#8b919c; --acc:#f5c542; --bad:#ff8a6e; }
+  * { box-sizing:border-box; min-width:0; }
+  [hidden] { display:none !important; }
+  html, body { margin:0; background:var(--bg); color:var(--fg); }
+  body { font:15px/1.45 "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif; }
+  input, textarea, select, button, .btn { font:inherit; color:var(--fg); background:#252931; border:1px solid var(--line); border-radius:6px; }
+  input, select { padding:6px 8px; min-height:36px; font-size:16px; }
+  button, .btn { padding:6px 12px; min-height:36px; cursor:pointer; white-space:nowrap; touch-action:manipulation; }
+  button:hover, .btn:hover { border-color:#4a505c; background:#2c313a; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
+  button.pri { background:#3a3220; border-color:#6b5a26; color:var(--acc); }
+  button.warn { color:var(--bad); }
+  .hint { color:var(--dim); font-size:13px; }
+  .bar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+
+  #app { display:flex; flex-direction:column; }
+  #left { position:sticky; top:0; z-index:10; background:var(--bg); padding:8px 8px 6px; display:flex; flex-direction:column; gap:6px; }
+  #right { padding:4px 8px 40px; display:flex; flex-direction:column; gap:10px; }
+  @media (min-width:760px) and (orientation:landscape) {
+    #app { flex-direction:row; height:100vh; gap:12px; padding:12px; }
+    #left { position:static; flex:1 1 auto; padding:0; }
+    #right { flex:0 0 min(520px, 42vw); overflow:auto; padding:0 4px 20px 0; }
+    #stage { max-height:calc(100vh - 130px); }
+  }
+
+  #url { flex:1; min-width:140px; }
+  #stage { position:relative; width:100%; aspect-ratio:16/9; max-height:45vh; background:#000; border-radius:8px; overflow:hidden; margin:0 auto; }
+  #stage:fullscreen { max-height:none; border-radius:0; }
+  #stage iframe, #stage video, #player { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  #overlay { position:absolute; left:0; right:0; pointer-events:none; display:flex; flex-direction:column; align-items:center; gap:.15em; z-index:5; }
+  .rm { display:flex; align-items:center; gap:.4em; font-weight:700; color:#fff; white-space:nowrap;
+        text-shadow:0 0 3px #000,0 0 3px #000,2px 2px 2px #000,-1px -1px 2px #000; }
+  .rm .cd { color:var(--acc); }
+  .rm svg { width:1.05em; height:1.05em; vertical-align:-.15em; filter:drop-shadow(1px 1px 1px #000); }
+  #empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--dim); text-align:center; padding:16px; }
+  .clock { font-variant-numeric:tabular-nums; }
+  .clock b { color:var(--acc); font-weight:600; }
+  #msg { color:var(--bad); font-size:13px; min-height:0; }
+  #msg:empty { display:none; }
+
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; }
+  .box > h3, details > summary { margin:0 0 8px; font-size:14px; color:var(--dim); font-weight:600; }
+  details > summary { cursor:pointer; margin:0; padding:2px 0; }
+  details[open] > summary { margin-bottom:8px; }
+  .row { display:flex; gap:6px; align-items:center; margin:5px 0; flex-wrap:wrap; }
+  .row > label { flex:0 0 96px; color:var(--dim); }
+  .row input[type=range] { flex:1; min-width:120px; }
+  textarea { width:100%; height:160px; padding:8px; resize:vertical; font:12px/1.4 Consolas,monospace; }
+
+  .ph { display:grid; grid-template-columns:58px minmax(0,1fr) auto auto auto; gap:6px; align-items:center; margin:5px 0; }
+  .ph .cnt { color:var(--dim); font-size:12px; }
+
+  #list .g { display:flex; justify-content:space-between; align-items:center; margin:12px 0 4px; color:var(--dim); font-size:13px; }
+  .it { display:grid; grid-template-columns:44px 60px 34px 34px 46px minmax(0,1fr) 34px; gap:4px; align-items:center; padding:3px; border-radius:6px; }
+  .it.on { background:#3a3220; }
+  .it.skip .tx { text-decoration:line-through; color:#777; }
+  .it input { min-height:36px; padding:4px 6px; }
+  .it .ip { text-align:center; }
+  .it .it-t { text-align:right; font-variant-numeric:tabular-nums; }
+  .it button { padding:4px 0; min-width:0; }
+  .it .vt { grid-column:1 / -1; display:none; }
+  @media (max-width:520px) {
+    .it { grid-template-columns:48px 64px 36px 36px 48px minmax(0,1fr) 36px; padding:6px 3px; border-bottom:1px solid var(--line); }
+    .it .tx { grid-column:1 / -1; grid-row:2; }
+    .it .del { grid-column:7; grid-row:1; }
+  }
+  .sync-ok { color:#7fd48a; }
+  .sync-bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="left">
+    <div class="bar">
+      <input id="url" placeholder="유튜브 주소 붙여넣기" enterkeyhint="go">
+      <button id="load" class="pri">불러오기</button>
+      <label class="btn" title="받아 둔 영상 파일로 보기">파일<input type="file" id="file" accept="video/*" hidden></label>
+    </div>
+    <div id="stage">
+      <div id="player"></div>
+      <video id="vid" controls playsinline hidden></video>
+      <div id="empty">위에 유튜브 주소를 붙여넣고 [불러오기]를 누르세요.</div>
+      <div id="overlay"></div>
+    </div>
+    <div class="bar clock">
+      <span>영상 <b id="vt">0:00.0</b></span>
+      <span>전투 <b id="bt">-</b></span>
+      <span style="flex:1"></span>
+      <button id="home">처음</button>
+      <button id="back5">-5</button>
+      <button id="play" class="pri" style="min-width:76px">재생</button>
+      <button id="fwd5">+5</button>
+      <button id="addNow" title="지금 전투 시간에 새 줄 추가 (N)">+ 지금</button>
+      <button id="fs">전체</button>
+    </div>
+    <div id="msg"></div>
+  </div>
+
+  <div id="right">
+    <div class="box">
+      <div class="bar">
+        <select id="prof" style="flex:1" aria-label="보스"></select>
+        <button id="pNew">새로</button>
+        <button id="pRen">이름</button>
+        <button id="pDup">복제</button>
+        <button id="pDel" class="warn">삭제</button>
+      </div>
+      <div id="pEdit" class="bar" hidden style="margin-top:6px">
+        <input id="pName" style="flex:1" placeholder="보스 이름">
+        <button id="pOk" class="pri">확인</button>
+        <button id="pCancel">취소</button>
+      </div>
+    </div>
+
+    <div class="box">
+      <h3>페이즈 시작 (영상 시간)</h3>
+      <div id="phases"></div>
+      <div class="hint">그 페이즈가 시작되는 순간 [지금]을 누르거나 시간을 직접 입력 (예: 1:23.5)</div>
+    </div>
+
+    <div class="box">
+      <div class="bar" style="justify-content:space-between">
+        <h3 style="margin:0">리마인더</h3>
+        <div class="bar">
+          <button id="undo" disabled>되돌리기</button>
+          <button id="copy" class="pri">NSRT 복사</button>
+        </div>
+      </div>
+      <div class="hint" style="margin-top:4px">페이즈 · 시간(초) · -1 +1 · [지금]=지금 전투 시간으로 · 텍스트 · 삭제. 시간 칸을 누르면 그 장면으로 이동.</div>
+      <div id="list"></div>
+      <div class="bar" style="margin-top:8px"><button id="addRow">+ 줄 추가</button></div>
+    </div>
+
+    <div class="box">
+      <details>
+        <summary>NSRT 스트링 가져오기</summary>
+        <textarea id="str" spellcheck="false" placeholder="time:7;ph:1;tag:everyone;text:구슬 배달;"></textarea>
+        <div class="bar" style="margin-top:6px">
+          <button id="import" class="pri">이 보스에 덮어쓰기</button>
+          <span id="parseInfo" class="hint"></span>
+        </div>
+      </details>
+    </div>
+
+    <div class="box">
+      <details>
+        <summary>표시 설정</summary>
+        <div class="row"><label for="lead">몇 초 전 표시</label><input type="number" id="lead" min="1" max="60" step="1" style="width:76px"><span class="hint">초 전에 뜨고 카운트다운 후 사라짐</span></div>
+        <div class="row"><label for="size">글자 크기</label><input type="range" id="size" min="2" max="15" step="0.5"><span id="sizeV" class="hint"></span></div>
+        <div class="row"><label for="pos">세로 위치</label><input type="range" id="pos" min="0" max="90" step="1"><span id="posV" class="hint"></span></div>
+        <div class="row"><label></label><button id="preview">미리보기 3초</button></div>
+      </details>
+    </div>
+
+    <div class="box">
+      <details id="syncBox">
+        <summary>PC·폰 동기화 <span id="syncState" class="hint"></span></summary>
+        <div id="syncOff">
+          <div class="hint">GitHub 토큰(gist 권한)을 넣으면 고친 내용이 비공개 Gist에 저장되고 다른 기기에서 불러옵니다. 토큰은 이 기기 브라우저에만 저장돼요.</div>
+          <div class="bar" style="margin-top:6px">
+            <input id="token" type="password" autocomplete="off" placeholder="ghp_..." style="flex:1">
+            <button id="syncOn" class="pri">연결</button>
+          </div>
+        </div>
+        <div id="syncOnBox" hidden>
+          <div class="bar"><button id="syncNow">지금 맞추기</button><button id="syncOffBtn" class="warn">연결 끊기</button></div>
+        </div>
+      </details>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const LS = 'nsrtTest2.';
+  const load = (k, d) => { try { const v = localStorage.getItem(LS + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+  const save = (k, v) => { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) {} };
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const SAMPLE = "time:7;ph:1;tag:everyone;text:구슬 배달;\ntime:20;ph:1;tag:everyone;text:1브레스;\ntime:37;ph:1;tag:everyone;text:2브레스;\ntime:42;ph:1;tag:everyone;text:1단두대{skull};\ntime:49;ph:1;tag:everyone;text:구슬 배달;\ntime:57;ph:1;tag:everyone;text:3브레스;\ntime:74;ph:1;tag:everyone;text:4브레스;\ntime:92;ph:1;tag:everyone;text:마지막 배달;\ntime:105;ph:1;tag:everyone;text:5브레스;\ntime:122;ph:1;tag:everyone;text:6브레스;\ntime:127;ph:1;tag:everyone;text:2단두대{skull};\ntime:135;ph:1;tag:everyone;text:배달 하지마;\ntime:142;ph:1;tag:everyone;text:7브레스 다이아;\ntime:159;ph:1;tag:everyone;text:8브레스 전원중앙;\ntime:3;ph:2;tag:everyone;text:정배 {skull};\ntime:8;ph:2;tag:everyone;text:CC;\ntime:14;ph:2;tag:everyone;text:쫄위치 확인;\ntime:20;ph:2;tag:everyone;text:폭탄;\ntime:25;ph:2;tag:everyone;text:원딜 쫄점사;\ntime:39;ph:2;tag:everyone;text:정배 {skull};\ntime:44;ph:2;tag:everyone;text:CC;\ntime:49;ph:2;tag:everyone;text:쫄위치 확인;\ntime:57;ph:2;tag:everyone;text:폭탄;\ntime:62;ph:2;tag:everyone;text:원딜 쫄점사;\ntime:70;ph:2;tag:everyone;text:일몰;\ntime:87;ph:2;tag:everyone;text:정배 {skull};\ntime:92;ph:2;tag:everyone;text:CC;\ntime:98;ph:2;tag:everyone;text:쫄위치 확인;\ntime:104;ph:2;tag:everyone;text:폭탄;\ntime:109;ph:2;tag:everyone;text:원딜 쫄점사;\ntime:123;ph:2;tag:everyone;text:정배 {skull};\ntime:128;ph:2;tag:everyone;text:CC;\ntime:133;ph:2;tag:everyone;text:쫄위치 확인;\ntime:141;ph:2;tag:everyone;text:폭탄;\ntime:146;ph:2;tag:everyone;text:원딜 쫄점사;\ntime:154;ph:2;tag:everyone;text:일몰;\ntime:171;ph:2;tag:everyone;text:정배 {skull};\ntime:176;ph:2;tag:everyone;text:CC;\ntime:182;ph:2;tag:everyone;text:쫄위치 확인;\ntime:188;ph:2;tag:everyone;text:폭탄;\ntime:193;ph:2;tag:everyone;text:쫄점사;\ntime:204;ph:2;tag:everyone;text:브레스쏘고 딜시작;\ntime:213;ph:2;tag:everyone;text:넘겨;\ntime:5;ph:2.5;tag:everyone;text:블러드 줄잔딜;\ntime:12;ph:2.5;tag:everyone;text:영혼 먹기;\ntime:6;ph:3;tag:everyone;text:구슬 전부 중앙;\ntime:26;ph:3;tag:everyone;text:폭탄 나가;\ntime:32;ph:3;tag:everyone;text:브레스 중앙;\ntime:38;ph:3;tag:everyone;text:말락 딜;\ntime:46;ph:3;tag:everyone;text:구슬 {circle}{star};\ntime:51;ph:3;tag:everyone;text:정배 {skull};\ntime:63;ph:3;tag:everyone;text:쫄위치 확인;\ntime:69;ph:3;tag:everyone;text:폭탄 무조건 맞춰;\ntime:75;ph:3;tag:everyone;text:쫄점사 단두대단두대;\ntime:80;ph:3;tag:everyone;text:2단두대;\ntime:90;ph:3;tag:everyone;text:브레스 {star};\ntime:101;ph:3;tag:everyone;text:구슬 전부 중앙;\ntime:108;ph:3;tag:everyone;text:폭탄 절벽으로;\ntime:134;ph:3;tag:everyone;text:말락 딜;\ntime:144;ph:3;tag:everyone;text:구슬 무시;\ntime:153;ph:3;tag:everyone;text:정배 뭉쳐;\ntime:160;ph:3;tag:everyone;text:마기님 쫄차단만봐;\ntime:167;ph:3;tag:everyone;text:브레스;\ntime:186;ph:3;tag:everyone;text:폭탄 절벽으로;\ntime:198;ph:3;tag:everyone;text:단두대팀빼고 뭉쳐;";
+
+  // ---------- 시간 ----------
+  const r1 = t => Math.round(t * 10) / 10;
+  function fmt(t) {
+    if (t == null || !isFinite(t)) return '-';
+    const neg = t < 0; t = Math.abs(t);
+    let m = Math.floor(t / 60), s = t - m * 60, ss = s.toFixed(1);
+    if (ss === '60.0') { m++; ss = '0.0'; }
+    if (parseFloat(ss) < 10) ss = '0' + ss;
+    return (neg ? '-' : '') + m + ':' + ss;
+  }
+  const numStr = t => String(r1(t)).replace(/\.0$/, '');
+  function parseTime(s) {
+    s = String(s || '').trim(); if (!s) return null;
+    let t = 0;
+    for (const p of s.split(':')) { const v = parseFloat(p); if (!isFinite(v)) return null; t = t * 60 + v; }
+    return t;
+  }
+
+  // ---------- 징표 아이콘 ----------
+  const ICON = {
+    star: '<svg viewBox="0 0 20 20"><polygon points="10,1 12.6,7 19,7.4 14,11.6 15.6,18.5 10,14.8 4.4,18.5 6,11.6 1,7.4 7.4,7" fill="#ffd400" stroke="#7a5a00"/></svg>',
+    circle: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="#ff8c1a" stroke="#7a3d00"/></svg>',
+    diamond: '<svg viewBox="0 0 20 20"><polygon points="10,1 18,10 10,19 2,10" fill="#c34dff" stroke="#4d0a73"/></svg>',
+    triangle: '<svg viewBox="0 0 20 20"><polygon points="10,2 19,18 1,18" fill="#2ecc40" stroke="#0b5216"/></svg>',
+    moon: '<svg viewBox="0 0 20 20"><path d="M13 2a8 8 0 1 0 5 13A7 7 0 0 1 13 2z" fill="#cfe3f0" stroke="#4d6470"/></svg>',
+    square: '<svg viewBox="0 0 20 20"><rect x="2.5" y="2.5" width="15" height="15" fill="#2f8cff" stroke="#0a3a7a"/></svg>',
+    cross: '<svg viewBox="0 0 20 20"><path d="M3 5.5 5.5 3 10 7.5 14.5 3 17 5.5 12.5 10 17 14.5 14.5 17 10 12.5 5.5 17 3 14.5 7.5 10z" fill="#ff3030" stroke="#6b0000"/></svg>',
+    skull: '<svg viewBox="0 0 20 20"><path d="M10 1.5c-4.4 0-7.5 3-7.5 7 0 2.4 1.1 4 2.6 5v3h2v-1.6h1.4v1.6h3v-1.6h1.4v1.6h2v-3c1.5-1 2.6-2.6 2.6-5 0-4-3.1-7-7.5-7z" fill="#f2f2f2" stroke="#444"/><circle cx="7" cy="9" r="1.9" fill="#222"/><circle cx="13" cy="9" r="1.9" fill="#222"/><path d="M10 11.3l1 1.9H9z" fill="#222"/></svg>'
+  };
+  const ALIAS = { rt1: 'star', rt2: 'circle', rt3: 'diamond', rt4: 'triangle', rt5: 'moon', rt6: 'square', rt7: 'cross', x: 'cross', rt8: 'skull' };
+  const textHtml = s => esc(s).replace(/\{(\w+)\}/g, (all, k) => { k = k.toLowerCase(); return ICON[ALIAS[k] || k] || all; });
+
+  // ---------- 스트링 ----------
+  function parse(str) {
+    const out = [], bad = [];
+    String(str).split(/\r?\n/).forEach((raw, i) => {
+      const line = raw.trim(); if (!line) return;
+      const o = {}, order = [];
+      line.split(';').forEach(part => {
+        const j = part.indexOf(':'); if (j < 0) return;
+        const k = part.slice(0, j).trim(), v = part.slice(j + 1).trim(), kl = k.toLowerCase();
+        if (k && !(kl in o)) { o[kl] = v; order.push([k, kl]); }
+      });
+      const t = parseFloat(o.time);
+      if (!isFinite(t) || o.text == null) { bad.push(i + 1); return; }
+      const extra = order.filter(([, kl]) => !['time', 'ph', 'tag', 'text'].includes(kl)).map(([k, kl]) => [k, o[kl]]);
+      out.push({ id: uid(), ph: normPh(o.ph), time: t, tag: o.tag || 'everyone', text: o.text, extra });
+    });
+    return { list: out, bad };
+  }
+  function normPh(p) { p = String(p == null ? '' : p).trim(); if (!p) return '1'; const v = parseFloat(p); return isFinite(v) ? String(v) : p; }
+  const phNum = p => { const v = parseFloat(p); return isFinite(v) ? v : 1e9; };
+  const sortItems = items => items.sort((a, b) => phNum(a.ph) - phNum(b.ph) || a.time - b.time);
+  function toString(items) {
+    let last = null, out = [];
+    sortItems(items.slice()).forEach(r => {
+      if (last != null && r.ph !== last) out.push('');
+      last = r.ph;
+      let s = 'time:' + numStr(r.time) + ';ph:' + r.ph + ';tag:' + (r.tag || 'everyone') + ';';
+      (r.extra || []).forEach(([k, v]) => { s += k + ':' + v + ';'; });
+      out.push(s + 'text:' + r.text + ';');
+    });
+    return out.join('\n');
+  }
+
+  // ---------- 상태 ----------
+  function newProfile(name, items) { return { id: uid(), name, url: '', items: items || [], starts: {} }; }
+  let S = load('state', null);
+  if (!S || !Array.isArray(S.profiles) || !S.profiles.length) {
+    const p = newProfile('보스 1', parse(SAMPLE).list);
+    S = { profiles: [p], cur: p.id, cfg: { lead: 5, size: 6, pos: 28 }, updated: 0 };
+  }
+  S.cfg = Object.assign({ lead: 5, size: 6, pos: 28 }, S.cfg);
+  const prof = () => S.profiles.find(p => p.id === S.cur) || S.profiles[0];
+  let undoStack = [];
+  function commit(fn, opts) {
+    opts = opts || {};
+    if (!opts.noUndo) { undoStack.push(JSON.stringify(prof())); if (undoStack.length > 60) undoStack.shift(); }
+    fn();
+    S.updated = Date.now();
+    save('state', S);
+    $('undo').disabled = !undoStack.length;
+    schedulePush();
+    if (!opts.noRender) renderAll();
+  }
+  $('undo').addEventListener('click', () => {
+    const snap = undoStack.pop(); if (!snap) return;
+    const p = JSON.parse(snap), i = S.profiles.findIndex(x => x.id === p.id);
+    if (i >= 0) S.profiles[i] = p;
+    S.updated = Date.now(); save('state', S); schedulePush();
+    $('undo').disabled = !undoStack.length;
+    renderAll();
+  });
+
+  // ---------- 보스(프로필) ----------
+  let editMode = null;
+  function renderProfiles() {
+    $('prof').innerHTML = S.profiles.map(p => '<option value="' + esc(p.id) + '"' + (p.id === S.cur ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('');
+  }
+  $('prof').addEventListener('change', () => {
+    S.cur = $('prof').value; undoStack = []; $('undo').disabled = true;
+    save('state', S);
+    const p = prof();
+    if (p.url) { $('url').value = p.url; loadYt(true); }
+    renderAll();
+  });
+  function openEdit(mode) { editMode = mode; $('pEdit').hidden = false; $('pName').value = mode === 'ren' ? prof().name : mode === 'dup' ? prof().name + ' 복사' : ''; $('pName').focus(); }
+  $('pNew').addEventListener('click', () => openEdit('new'));
+  $('pRen').addEventListener('click', () => openEdit('ren'));
+  $('pDup').addEventListener('click', () => openEdit('dup'));
+  $('pCancel').addEventListener('click', () => { $('pEdit').hidden = true; });
+  function okEdit() {
+    const name = $('pName').value.trim() || '이름 없음';
+    commit(() => {
+      if (editMode === 'ren') prof().name = name;
+      else {
+        const p = editMode === 'dup' ? Object.assign(JSON.parse(JSON.stringify(prof())), { id: uid(), name }) : newProfile(name);
+        S.profiles.push(p); S.cur = p.id;
+      }
+    }, { noUndo: true });
+    $('pEdit').hidden = true; undoStack = []; $('undo').disabled = true;
+  }
+  $('pOk').addEventListener('click', okEdit);
+  $('pName').addEventListener('keydown', e => { if (e.key === 'Enter') okEdit(); if (e.key === 'Escape') $('pEdit').hidden = true; });
+  let delArm = 0;
+  $('pDel').addEventListener('click', () => {
+    if (S.profiles.length < 2) { msg('보스가 하나뿐이라 지울 수 없어요.'); return; }
+    if (Date.now() - delArm > 3000) { delArm = Date.now(); $('pDel').textContent = '한 번 더'; setTimeout(() => { $('pDel').textContent = '삭제'; }, 3000); return; }
+    $('pDel').textContent = '삭제'; delArm = 0;
+    commit(() => { S.profiles = S.profiles.filter(p => p.id !== S.cur); S.cur = S.profiles[0].id; }, { noUndo: true });
+    undoStack = []; $('undo').disabled = true;
+  });
+
+  // ---------- 설정 ----------
+  function showCfg() { $('lead').value = S.cfg.lead; $('size').value = S.cfg.size; $('pos').value = S.cfg.pos; $('sizeV').textContent = S.cfg.size + '%'; $('posV').textContent = S.cfg.pos + '%'; }
+  $('lead').addEventListener('change', () => { const v = parseFloat($('lead').value); if (v > 0) commit(() => { S.cfg.lead = v; }, { noUndo: true }); else showCfg(); });
+  $('size').addEventListener('input', () => { S.cfg.size = parseFloat($('size').value); $('sizeV').textContent = S.cfg.size + '%'; });
+  $('pos').addEventListener('input', () => { S.cfg.pos = parseFloat($('pos').value); $('posV').textContent = S.cfg.pos + '%'; });
+  $('size').addEventListener('change', () => commit(() => {}, { noUndo: true, noRender: true }));
+  $('pos').addEventListener('change', () => commit(() => {}, { noUndo: true, noRender: true }));
+
+  // ---------- 페이즈 ----------
+  let curKey = 'none';
+  const starts = () => { const p = prof(); p.starts = p.starts || {}; return p.starts[curKey] || {}; };
+  function setStart(ph, v) { commit(() => { const p = prof(); p.starts[curKey] = p.starts[curKey] || {}; if (v == null) delete p.starts[curKey][ph]; else p.starts[curKey][ph] = r1(v); }, { noUndo: true }); }
+  function phaseList() {
+    const set = { '1': 1 };
+    prof().items.forEach(r => { set[r.ph] = 1; });
+    Object.keys(starts()).forEach(k => { set[k] = 1; });
+    return Object.keys(set).sort((a, b) => phNum(a) - phNum(b));
+  }
+  function renderPhases() {
+    const st = starts(), items = prof().items;
+    $('phases').innerHTML = phaseList().map(p => {
+      const cnt = items.filter(r => r.ph === p).length;
+      return '<div class="ph" data-ph="' + esc(p) + '"><span>' + esc(p) + '페 <span class="cnt">' + cnt + '</span></span>' +
+        '<input inputmode="decimal" value="' + (st[p] != null ? fmt(st[p]) : '') + '" placeholder="' + (p === '1' ? '풀 시간' : '시작 시간') + '">' +
+        '<button data-a="now">' + (p === '1' ? '지금=풀' : '지금') + '</button><button data-a="go">이동</button><button data-a="clr" aria-label="지우기">X</button></div>';
+    }).join('');
+  }
+  $('phases').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const ph = b.closest('.ph').dataset.ph, st = starts();
+    if (b.dataset.a === 'now') { if (!mode) return msg('먼저 영상을 불러오세요.'); setStart(ph, smoothTime()); }
+    if (b.dataset.a === 'go' && st[ph] != null) seek(st[ph] - 2);
+    if (b.dataset.a === 'clr') setStart(ph, null);
+  });
+  $('phases').addEventListener('change', e => {
+    if (e.target.tagName !== 'INPUT') return;
+    setStart(e.target.closest('.ph').dataset.ph, parseTime(e.target.value));
+  });
+  function phaseEnd(p) {
+    const st = starts(), s = st[p]; if (s == null) return null;
+    let end = Infinity;
+    for (const q in st) if (q !== p && st[q] > s && st[q] < end) end = st[q];
+    return end;
+  }
+  function currentPhase(t) {
+    const st = starts(); let cur = null;
+    for (const p in st) if (t >= st[p] && (cur == null || st[p] >= st[cur])) cur = p;
+    return cur;
+  }
+
+  // ---------- 리마인더 목록 ----------
+  let rowEls = {};
+  function renderList() {
+    const p = prof(), st = starts();
+    sortItems(p.items);
+    let html = '', last = null;
+    p.items.forEach(r => {
+      if (r.ph !== last) {
+        last = r.ph;
+        html += '<div class="g"><span>' + esc(r.ph) + '페' + (st[r.ph] == null ? ' · 시작 시간 없음' : ' · 시작 ' + fmt(st[r.ph])) + '</span></div>';
+      }
+      const at = st[r.ph] != null ? st[r.ph] + r.time : null, end = phaseEnd(r.ph);
+      const skip = at != null && end != null && at > end;
+      html += '<div class="it' + (skip ? ' skip' : '') + '" data-id="' + esc(r.id) + '"' + (skip ? ' title="다음 페이즈가 먼저 시작돼서 안 뜸"' : '') + '>' +
+        '<input class="ip" data-f="ph" inputmode="decimal" value="' + esc(r.ph) + '" aria-label="페이즈">' +
+        '<input class="it-t" data-f="time" inputmode="decimal" value="' + numStr(r.time) + '" aria-label="시간(초)" title="' + fmt(r.time) + (at != null ? ' · 영상 ' + fmt(at) : '') + '">' +
+        '<button data-a="m">-1</button><button data-a="p">+1</button><button data-a="now">지금</button>' +
+        '<input class="tx" data-f="text" value="' + esc(r.text) + '" aria-label="텍스트">' +
+        '<button class="del warn" data-a="del" aria-label="삭제">X</button></div>';
+    });
+    $('list').innerHTML = html || '<div class="hint" style="padding:8px 0">리마인더가 없어요. [+ 줄 추가]나 영상 아래 [+ 지금]을 누르세요.</div>';
+    rowEls = {};
+    $('list').querySelectorAll('.it').forEach(el => { rowEls[el.dataset.id] = el; });
+    lastOn = null;
+  }
+  const findItem = id => prof().items.find(r => r.id === id);
+  $('list').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const id = b.closest('.it').dataset.id, r = findItem(id); if (!r) return;
+    const a = b.dataset.a;
+    if (a === 'm' || a === 'p') commit(() => { r.time = Math.max(0, r1(r.time + (a === 'p' ? 1 : -1))); });
+    if (a === 'del') commit(() => { prof().items = prof().items.filter(x => x.id !== id); });
+    if (a === 'now') {
+      const s = starts()[r.ph];
+      if (s == null) return msg(r.ph + '페 시작 시간을 먼저 정하세요.');
+      commit(() => { r.time = Math.max(0, r1(smoothTime() - s)); });
+    }
+  });
+  $('list').addEventListener('change', e => {
+    const f = e.target.dataset.f; if (!f) return;
+    const r = findItem(e.target.closest('.it').dataset.id); if (!r) return;
+    const v = e.target.value;
+    if (f === 'time') { const t = parseTime(v); if (t == null || t < 0) return renderList(); commit(() => { r.time = r1(t); }); }
+    if (f === 'ph') { const p = normPh(v); commit(() => { r.ph = p; }); }
+    if (f === 'text') commit(() => { r.text = v.replace(/;/g, ','); }, { noRender: true });
+  });
+  // 시간 칸을 누르면 그 장면(뜨기 2초 전)으로 이동
+  $('list').addEventListener('focusin', e => {
+    if (e.target.dataset.f !== 'time') return;
+    const r = findItem(e.target.closest('.it').dataset.id), s = r && starts()[r.ph];
+    if (r && s != null && mode) seek(s + r.time - S.cfg.lead - 2);
+  });
+  function addItem(ph, time, focusText) {
+    const r = { id: uid(), ph, time: Math.max(0, r1(time)), tag: 'everyone', text: '', extra: [] };
+    commit(() => { prof().items.push(r); });
+    const el = rowEls[r.id];
+    if (el && focusText) { const tx = el.querySelector('.tx'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => tx.focus({ preventScroll: true }), 50); }
+  }
+  function addNow() {
+    if (!mode) return msg('먼저 영상을 불러오세요.');
+    const t = smoothTime(), cur = currentPhase(t);
+    if (cur == null) return msg('1페 풀 시간을 먼저 정하세요.');
+    addItem(cur, t - starts()[cur], true);
+  }
+  $('addNow').addEventListener('click', addNow);
+  $('addRow').addEventListener('click', () => {
+    const t = smoothTime(), cur = mode ? currentPhase(t) : null;
+    addItem(cur || '1', cur ? t - starts()[cur] : 0, true);
+  });
+
+  // ---------- 복사 / 가져오기 ----------
+  $('copy').addEventListener('click', async () => {
+    const txt = toString(prof().items);
+    try { await navigator.clipboard.writeText(txt); flash($('copy'), '복사됨'); }
+    catch (e) {
+      const d = $('str').closest('details'); d.open = true; $('str').value = txt; $('str').select();
+      msg('자동 복사가 막혀서 아래 칸에 넣었어요. 길게 눌러 복사하세요.');
+    }
+  });
+  function flash(b, t) { const o = b.textContent; b.textContent = t; setTimeout(() => { b.textContent = o; }, 1200); }
+  $('import').addEventListener('click', () => {
+    const r = parse($('str').value);
+    if (!r.list.length) { $('parseInfo').textContent = '읽은 줄이 없어요.'; return; }
+    commit(() => { prof().items = r.list; });
+    $('parseInfo').textContent = r.list.length + '개 넣음' + (r.bad.length ? ' · 못 읽은 줄: ' + r.bad.join(', ') : '') + ' (되돌리기 가능)';
+  });
+
+  // ---------- 플레이어 ----------
+  let mode = null, yt = null, apiP = null;
+  const vid = $('vid');
+  let msgTimer = 0;
+  function msg(s) { $('msg').textContent = s || ''; clearTimeout(msgTimer); if (s) msgTimer = setTimeout(() => { $('msg').textContent = ''; }, 6000); }
+  function loadApi() {
+    if (apiP) return apiP;
+    apiP = new Promise(res => {
+      window.onYouTubeIframeAPIReady = () => res();
+      const s = document.createElement('script');
+      s.src = 'https://www.youtube.com/iframe_api';
+      s.onerror = () => { msg('유튜브를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'); apiP = null; };
+      document.head.appendChild(s);
+    });
+    return apiP;
+  }
+  function ytParse(u) {
+    u = String(u || '').trim();
+    if (/^[\w-]{11}$/.test(u)) return { id: u, t: 0 };
+    try {
+      const url = new URL(/^https?:/i.test(u) ? u : 'https://' + u);
+      const h = url.hostname.replace(/^(www|m|music)\./, '');
+      let id = null;
+      if (h === 'youtu.be') id = url.pathname.slice(1, 12);
+      else if (/youtube(-nocookie)?\.com$/.test(h)) {
+        id = url.searchParams.get('v');
+        if (!id) { const m = url.pathname.match(/\/(?:embed|shorts|live|v)\/([\w-]{11})/); if (m) id = m[1]; }
+      }
+      if (!id || !/^[\w-]{11}$/.test(id)) return null;
+      const tt = url.searchParams.get('t') || url.searchParams.get('start') || '';
+      let t = 0;
+      if (/^\d+s?$/.test(tt)) t = parseInt(tt, 10);
+      else { const mm = tt.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/); if (mm) t = (+(mm[1] || 0)) * 3600 + (+(mm[2] || 0)) * 60 + (+(mm[3] || 0)); }
+      return { id, t };
+    } catch (e) { return null; }
+  }
+  function useMode(m) {
+    mode = m; $('empty').hidden = true;
+    const ifr = yt && yt.getIframe ? yt.getIframe() : null;
+    if (m === 'file') { if (yt && yt.pauseVideo) yt.pauseVideo(); if (ifr) ifr.style.display = 'none'; vid.hidden = false; }
+    else { vid.pause(); vid.hidden = true; if (ifr) ifr.style.display = ''; }
+  }
+  function setKey(k) { curKey = k; renderAll(); }
+  function loadYt(quiet) {
+    const p = ytParse($('url').value);
+    if (!p) { if (!quiet) msg('유튜브 주소를 알아보지 못했습니다.'); return; }
+    msg('');
+    const u = $('url').value.trim();
+    if (prof().url !== u) commit(() => { prof().url = u; }, { noUndo: true, noRender: true });
+    loadApi().then(() => {
+      useMode('yt'); setKey('yt:' + p.id);
+      if (yt && yt.cueVideoById) { yt.cueVideoById({ videoId: p.id, startSeconds: p.t }); return; }
+      yt = new YT.Player('player', {
+        videoId: p.id,
+        playerVars: { fs: 0, rel: 0, playsinline: 1, start: p.t, iv_load_policy: 3 },
+        events: {
+          onReady: () => useMode('yt'),
+          onError: e => { const c = e.data; msg('유튜브 오류 ' + c + (c === 101 || c === 150 ? ': 이 영상은 퍼가기가 막혀 있어요. [파일]로 열어 보세요.' : '')); }
+        }
+      });
+    });
+  }
+  $('load').addEventListener('click', () => loadYt(false));
+  $('url').addEventListener('keydown', e => { if (e.key === 'Enter') loadYt(false); });
+  $('file').addEventListener('change', function () {
+    const f = this.files && this.files[0]; if (!f) return;
+    msg('');
+    if (vid.src) URL.revokeObjectURL(vid.src);
+    vid.src = URL.createObjectURL(f);
+    useMode('file'); setKey('file:' + f.name + ':' + f.size);
+  });
+
+  function rawTime() {
+    if (mode === 'yt' && yt && yt.getCurrentTime) return yt.getCurrentTime() || 0;
+    if (mode === 'file') return vid.currentTime || 0;
+    return 0;
+  }
+  let lastRaw = -1, lastAt = 0;
+  function smoothTime() {
+    const raw = rawTime(), now = performance.now();
+    if (mode !== 'yt' || !yt || !yt.getPlayerState) return raw;
+    if (raw !== lastRaw) { lastRaw = raw; lastAt = now; return raw; }
+    if (yt.getPlayerState() === 1) return raw + Math.min(1, (now - lastAt) / 1000 * ((yt.getPlaybackRate && yt.getPlaybackRate()) || 1));
+    return raw;
+  }
+  function seek(t) {
+    t = Math.max(0, t);
+    if (mode === 'yt' && yt && yt.seekTo) yt.seekTo(t, true);
+    else if (mode === 'file') vid.currentTime = t;
+    lastRaw = -1;
+  }
+  function isPlaying() {
+    if (mode === 'yt' && yt && yt.getPlayerState) { const s = yt.getPlayerState(); return s === 1 || s === 3; }
+    if (mode === 'file') return !vid.paused && !vid.ended;
+    return false;
+  }
+  function togglePlay() {
+    if (mode === 'yt' && yt && yt.playVideo) { if (isPlaying()) yt.pauseVideo(); else yt.playVideo(); }
+    else if (mode === 'file') { if (isPlaying()) vid.pause(); else vid.play(); }
+  }
+  $('play').addEventListener('click', togglePlay);
+  $('home').addEventListener('click', () => seek(0));
+  $('back5').addEventListener('click', () => seek(smoothTime() - 5));
+  $('fwd5').addEventListener('click', () => seek(smoothTime() + 5));
+  $('fs').addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else {
+        await $('stage').requestFullscreen();
+        if (screen.orientation && screen.orientation.lock && matchMedia('(pointer:coarse)').matches) screen.orientation.lock('landscape').catch(() => {});
+      }
+    } catch (e) { msg('전체 화면을 열 수 없어요.'); }
+  });
+  document.addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+    else if (e.key === 'ArrowLeft') seek(smoothTime() - 5);
+    else if (e.key === 'ArrowRight') seek(smoothTime() + 5);
+    else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); addNow(); }
+  });
+
+  let previewUntil = 0;
+  $('preview').addEventListener('click', () => { previewUntil = performance.now() + 3000; });
+
+  // ---------- 화면 갱신 ----------
+  const overlay = $('overlay'), stage = $('stage');
+  let lastHtml = null, lastOn = null;
+  function frame() {
+    const t = smoothTime(), st = starts();
+    $('vt').textContent = fmt(t);
+    const pl = isPlaying() ? '일시정지' : '재생';
+    if ($('play').textContent !== pl) $('play').textContent = pl;
+    const cur = mode ? currentPhase(t) : null;
+    $('bt').textContent = cur == null ? '-' : cur + '페 ' + fmt(t - st[cur]);
+
+    const act = [];
+    if (cur != null) prof().items.forEach(r => {
+      if (r.ph !== cur) return;
+      const left = st[cur] + r.time - t;
+      if (left > 0 && left <= S.cfg.lead) act.push({ r, left });
+    });
+    act.sort((a, b) => a.left - b.left);
+    let html;
+    if (performance.now() < previewUntil) {
+      const n = Math.ceil((previewUntil - performance.now()) / 1000);
+      html = '<div class="rm"><span>' + textHtml('1단두대{skull}') + '</span><span class="cd">' + n + '</span></div><div class="rm"><span>' + textHtml('구슬 {circle}{star}') + '</span><span class="cd">' + (n + 2) + '</span></div>';
+    } else {
+      html = act.map(a => '<div class="rm"><span>' + textHtml(a.r.text) + '</span><span class="cd">' + Math.ceil(a.left) + '</span></div>').join('');
+    }
+    if (html !== lastHtml) { overlay.innerHTML = html; lastHtml = html; }
+    overlay.style.fontSize = (S.cfg.size * stage.clientHeight / 100) + 'px';
+    overlay.style.top = S.cfg.pos + '%';
+    const on = act.map(a => a.r.id).join(',');
+    if (on !== lastOn) {
+      Object.values(rowEls).forEach(el => el.classList.remove('on'));
+      act.forEach(a => { if (rowEls[a.r.id]) rowEls[a.r.id].classList.add('on'); });
+      lastOn = on;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function renderAll() { renderProfiles(); showCfg(); renderPhases(); renderList(); }
+
+  // ---------- 동기화 (GitHub Gist) ----------
+  const GIST_DESC = 'NSRT 리마인더 테스트 (자동 저장)', GIST_FILE = 'nsrt-reminders.json';
+  const SY = { token: load('token', ''), gist: load('gist', ''), synced: load('synced', 0), busy: false, timer: 0 };
+  function syncState(t, cls) { const el = $('syncState'); el.textContent = t ? '· ' + t : ''; el.className = 'hint ' + (cls || ''); }
+  function showSync() { const on = !!(SY.token && SY.gist); $('syncOff').hidden = on; $('syncOnBox').hidden = !on; if (!on) syncState('꺼짐'); }
+  async function gh(path, opt) {
+    opt = opt || {};
+    const r = await fetch('https://api.github.com' + path, {
+      method: opt.method || 'GET', cache: 'no-store',
+      headers: Object.assign({ Authorization: 'Bearer ' + SY.token, Accept: 'application/vnd.github+json' }, opt.body ? { 'Content-Type': 'application/json' } : {}),
+      body: opt.body ? JSON.stringify(opt.body) : undefined
+    });
+    if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+    return r.json();
+  }
+  const payload = () => JSON.stringify({ app: 'nsrt-test', v: 1, profiles: S.profiles, cur: S.cur, cfg: S.cfg, updated: S.updated }, null, 1);
+  function applyRemote(d) {
+    if (!d || !Array.isArray(d.profiles) || !d.profiles.length) return false;
+    S.profiles = d.profiles; S.cfg = Object.assign(S.cfg, d.cfg || {}); S.updated = d.updated || Date.now();
+    if (!S.profiles.some(p => p.id === S.cur)) S.cur = d.cur && S.profiles.some(p => p.id === d.cur) ? d.cur : S.profiles[0].id;
+    save('state', S); undoStack = []; $('undo').disabled = true;
+    renderAll();
+    return true;
+  }
+  async function readGist() {
+    const g = await gh('/gists/' + SY.gist), f = g.files && g.files[GIST_FILE];
+    if (!f) return null;
+    const txt = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
+    return JSON.parse(txt);
+  }
+  async function push() {
+    if (!SY.token || !SY.gist || SY.busy) return;
+    SY.busy = true; syncState('저장 중…');
+    try {
+      const u = S.updated;
+      await gh('/gists/' + SY.gist, { method: 'PATCH', body: { files: { [GIST_FILE]: { content: payload() } } } });
+      SY.synced = u; save('synced', u);
+      syncState('저장됨 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }), 'sync-ok');
+    } catch (e) { syncState(e.status === 401 ? '토큰이 맞지 않아요' : '저장 실패 (' + e.message + ')', 'sync-bad'); }
+    SY.busy = false;
+    if (S.updated > SY.synced) schedulePush();
+  }
+  function schedulePush() { if (!SY.token || !SY.gist) return; clearTimeout(SY.timer); SY.timer = setTimeout(push, 1500); }
+  // 다른 기기에서 바뀐 게 있으면 가져오고, 여기만 바뀌었으면 올림 (둘 다 바뀌면 나중에 고친 쪽)
+  async function pull() {
+    if (!SY.token || !SY.gist || SY.busy) return;
+    SY.busy = true; syncState('맞추는 중…');
+    try {
+      const d = await readGist(), remoteU = d && d.updated || 0;
+      const localDirty = S.updated > SY.synced, remoteChanged = remoteU > SY.synced;
+      SY.busy = false;
+      if (remoteChanged && (!localDirty || remoteU >= S.updated)) {
+        applyRemote(d); SY.synced = remoteU; save('synced', remoteU);
+        syncState('불러옴 ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }), 'sync-ok');
+      } else if (localDirty) { await push(); }
+      else syncState('최신', 'sync-ok');
+    } catch (e) { SY.busy = false; syncState(e.status === 401 ? '토큰이 맞지 않아요' : '불러오기 실패 (' + e.message + ')', 'sync-bad'); }
+  }
+  $('syncOn').addEventListener('click', async () => {
+    const tk = $('token').value.trim(); if (!tk) return;
+    SY.token = tk; syncState('연결 중…');
+    try {
+      let found = null;
+      for (let page = 1; page <= 5 && !found; page++) {
+        const list = await gh('/gists?per_page=100&page=' + page);
+        found = list.find(g => g.description === GIST_DESC && g.files && g.files[GIST_FILE]);
+        if (list.length < 100) break;
+      }
+      if (found) {
+        SY.gist = found.id;
+        const d = await readGist();
+        if (d && applyRemote(d)) { SY.synced = d.updated || 0; }   // 처음 연결: 저장된 쪽을 따름
+      } else {
+        const g = await gh('/gists', { method: 'POST', body: { description: GIST_DESC, public: false, files: { [GIST_FILE]: { content: payload() } } } });
+        SY.gist = g.id; SY.synced = S.updated;
+      }
+      save('token', SY.token); save('gist', SY.gist); save('synced', SY.synced);
+      $('token').value = ''; showSync(); syncState('연결됨', 'sync-ok');
+    } catch (e) {
+      SY.token = ''; showSync();
+      syncState(e.status === 401 ? '토큰이 맞지 않아요' : e.status === 403 || e.status === 404 ? '토큰에 gist 권한이 없어요' : '연결 실패 (' + e.message + ')', 'sync-bad');
+    }
+  });
+  $('syncNow').addEventListener('click', pull);
+  $('syncOffBtn').addEventListener('click', () => { SY.token = ''; SY.gist = ''; SY.synced = 0; save('token', ''); save('gist', ''); save('synced', 0); showSync(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(); });
+  window.addEventListener('pagehide', () => { if (S.updated > SY.synced && SY.token && SY.gist) push(); });
+
+  // ---------- 시작 ----------
+  renderAll(); showSync();
+  if (SY.token && SY.gist) pull();
+  if (prof().url) $('url').value = prof().url;
+  requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
