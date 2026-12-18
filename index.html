@@ -100,6 +100,9 @@
       <button id="fwd5">+5</button>
       <button id="addNow" title="지금 전투 시간에 새 줄 추가 (N)">+ 지금</button>
       <button id="fs">전체</button>
+      <button id="mute" style="min-width:72px">음소거</button>
+      <input type="range" id="vol" min="0" max="100" step="1" style="flex:1;min-width:90px;max-width:160px" aria-label="볼륨">
+      <span id="volV" class="hint" style="min-width:34px"></span>
     </div>
     <div id="msg"></div>
   </div>
@@ -263,6 +266,7 @@
     S = { profiles: [p], cur: p.id, cfg: { lead: 5, size: 6, pos: 28 }, updated: 0 };
   }
   S.cfg = Object.assign({ lead: 5, size: 6, pos: 28 }, S.cfg);
+  let audio = Object.assign({ vol: 100, muted: false }, load('audio', {}));   // 볼륨은 기기마다 따로
   const prof = () => S.profiles.find(p => p.id === S.cur) || S.profiles[0];
   let undoStack = [];
   function commit(fn, opts) {
@@ -516,7 +520,7 @@
         videoId: p.id,
         playerVars: { fs: 0, rel: 0, playsinline: 1, start: p.t, iv_load_policy: 3 },
         events: {
-          onReady: () => useMode('yt'),
+          onReady: () => { useMode('yt'); applyAudio(); },
           onError: e => { const c = e.data; msg('유튜브 오류 ' + c + (c === 101 || c === 150 ? ': 이 영상은 퍼가기가 막혀 있어요. [파일]로 열어 보세요.' : '')); }
         }
       });
@@ -529,7 +533,7 @@
     msg('');
     if (vid.src) URL.revokeObjectURL(vid.src);
     vid.src = URL.createObjectURL(f);
-    useMode('file'); setKey('file:' + f.name + ':' + f.size);
+    useMode('file'); setKey('file:' + f.name + ':' + f.size); applyAudio();
   });
 
   function rawTime() {
@@ -560,6 +564,15 @@
     if (mode === 'yt' && yt && yt.playVideo) { if (isPlaying()) yt.pauseVideo(); else yt.playVideo(); }
     else if (mode === 'file') { if (isPlaying()) vid.pause(); else vid.play(); }
   }
+  function applyAudio() {
+    if (yt && yt.setVolume) { yt.setVolume(audio.vol); if (audio.muted) yt.mute(); else yt.unMute(); }
+    vid.volume = audio.vol / 100; vid.muted = audio.muted;
+    $('vol').value = audio.vol; $('volV').textContent = audio.muted ? '꺼짐' : audio.vol + '%';
+    $('mute').textContent = audio.muted ? '소리 켜기' : '음소거';
+    save('audio', audio);
+  }
+  $('vol').addEventListener('input', () => { audio.vol = parseInt($('vol').value, 10); audio.muted = audio.vol === 0; applyAudio(); });
+  $('mute').addEventListener('click', () => { audio.muted = !audio.muted; if (!audio.muted && audio.vol === 0) audio.vol = 50; applyAudio(); });
   $('play').addEventListener('click', togglePlay);
   $('home').addEventListener('click', () => seek(0));
   $('back5').addEventListener('click', () => seek(smoothTime() - 5));
@@ -579,6 +592,7 @@
     else if (e.key === 'ArrowLeft') seek(smoothTime() - 5);
     else if (e.key === 'ArrowRight') seek(smoothTime() + 5);
     else if (e.key === 'n' || e.key === 'N') { e.preventDefault(); addNow(); }
+    else if (e.key === 'm' || e.key === 'M') { audio.muted = !audio.muted; applyAudio(); }
   });
 
   let previewUntil = 0;
@@ -712,7 +726,7 @@
   window.addEventListener('pagehide', () => { if (S.updated > SY.synced && SY.token && SY.gist) push(); });
 
   // ---------- 시작 ----------
-  renderAll(); showSync();
+  renderAll(); showSync(); applyAudio();
   if (SY.token && SY.gist) pull();
   if (prof().url) $('url').value = prof().url;
   requestAnimationFrame(frame);
